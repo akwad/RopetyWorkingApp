@@ -24,10 +24,30 @@ import jwt
 import os
 import tempfile
 from google.cloud import storage
+from functools import wraps
 
 app = Flask(__name__)
 jwt_secret = os.environ.get("JWT_SECRET")
 bucket_name = os.environ.get("BUCKET_NAME")
+
+
+## Authentication decorator to protect routes
+def require_auth(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        token = request.cookies.get("token")
+        if not token:
+            return redirect(url_for("login"))
+        try:
+            decoded_data = jwt.decode(token, jwt_secret, algorithms=["HS256"])
+            # Verify the user ID in the URL matches the token
+            if "id" in kwargs:
+                if str(decoded_data.get("id")) != str(kwargs["id"]):
+                    return redirect(url_for("login"))
+        except jwt.InvalidTokenError:
+            return redirect(url_for("login"))
+        return f(*args, **kwargs)
+    return decorated_function
 
 
 ## home page for robopety
@@ -50,6 +70,7 @@ def signup():
 
 ## user page
 @app.route("/user/<id>", methods=("GET", "POST"))
+@require_auth
 def user(id):
     return render_template("user.html")
 
@@ -167,7 +188,7 @@ def hashPassword(password):
     bytes = password.encode("utf-8")
     salt = bcrypt.gensalt()
     hash = bcrypt.hashpw(bytes, salt)
-    return hash
+    return hash.decode("utf-8")
 
 
 ## function to set the current robot for user

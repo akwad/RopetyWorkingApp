@@ -9,6 +9,7 @@ db_connection_name = os.environ.get("CLOUD_SQL_CONNECTION_NAME")
 
 def open_connection():
     unix_socket = "/cloudsql/{}".format(db_connection_name)
+    conn = None
     try:
         conn = pymysql.connect(
             user=db_user,
@@ -18,7 +19,8 @@ def open_connection():
             cursorclass=pymysql.cursors.DictCursor,
         )
     except pymysql.MySQLError as e:
-        print(e)
+        print(f"Database connection error: {e}")
+        raise
     return conn
 
 
@@ -40,8 +42,8 @@ def get_robots():
 def validate_user(email):
     conn = open_connection()
     with conn.cursor() as cursor:
-        query = f"SELECT * FROM users WHERE email = '{email}'"
-        result = cursor.execute(query)
+        query = "SELECT * FROM users WHERE email = %s"
+        result = cursor.execute(query, (email,))
         user = cursor.fetchall()
         if result > 0:
             got_user = {"status": "success", "data": user[0]}
@@ -57,8 +59,8 @@ def get_user_by_id(userId):
     try:
         with conn.cursor() as cursor:
             try:
-                query = f"SELECT username FROM users WHERE id = {userId}"
-                result = cursor.execute(query)
+                query = "SELECT username FROM users WHERE id = %s"
+                result = cursor.execute(query, (userId,))
                 user = cursor.fetchall()
                 if result > 0:
                     response = {"status": "success", "data": user[0]}
@@ -79,8 +81,8 @@ def get_robot_by_id(robotId):
     try:
         with conn.cursor() as cursor:
             try:
-                query = f"SELECT name FROM robots WHERE id = {robotId}"
-                result = cursor.execute(query)
+                query = "SELECT name FROM robots WHERE id = %s"
+                result = cursor.execute(query, (robotId,))
                 robot = cursor.fetchall()
                 if result > 0:
                     response = {"status": "success", "data": robot[0]}
@@ -99,14 +101,14 @@ def get_robot_by_id(robotId):
 def add_user(email, username, password):
     conn = open_connection()
     with conn.cursor() as cursor:
-        query = f"SELECT COUNT(*) as count FROM users WHERE email = '{email}'"
-        result = cursor.execute(query)
+        query = "SELECT COUNT(*) as count FROM users WHERE email = %s"
+        result = cursor.execute(query, (email,))
         count = cursor.fetchall()
         if count[0]["count"] > 0:
             user = {"status": "fail", "error": "email already used"}
         else:
-            insert_query = f"INSERT INTO users (email, username, password) VALUES('{email}', '{username}', '{password}')"
-            cursor.execute(insert_query)
+            insert_query = "INSERT INTO users (email, username, password) VALUES(%s, %s, %s)"
+            cursor.execute(insert_query, (email, username, password))
             conn.commit()
             user = validate_user(email)
     conn.close()
@@ -131,8 +133,8 @@ def get_users():
 def get_user_robot_by_user(userid):
     conn = open_connection()
     with conn.cursor() as cursor:
-        query = f"SELECT * FROM user_robots WHERE user_id = {userid} ORDER BY id DESC LIMIT 1"
-        result = cursor.execute(query)
+        query = "SELECT * FROM user_robots WHERE user_id = %s ORDER BY id DESC LIMIT 1"
+        result = cursor.execute(query, (userid,))
         robot = cursor.fetchall()
         if result > 0:
             got_robot = {"status": "success", "data": robot[0]}
@@ -146,8 +148,8 @@ def get_user_robot_by_user(userid):
 def get_user_robot_by_robot(robotid):
     conn = open_connection()
     with conn.cursor() as cursor:
-        query = f"SELECT * FROM user_robots WHERE robot_id = {robotid} ORDER BY id DESC LIMIT 1"
-        result = cursor.execute(query)
+        query = "SELECT * FROM user_robots WHERE robot_id = %s ORDER BY id DESC LIMIT 1"
+        result = cursor.execute(query, (robotid,))
         robot = cursor.fetchall()
         if result > 0:
             got_robot = {"status": "success", "data": robot[0]}
@@ -164,8 +166,8 @@ def select_pet(userId, robotId):
     try:
         with conn.cursor() as cursor:
             try:
-                query = f"INSERT INTO user_robots (user_id, robot_id, action) VALUES({userId}, {robotId}, 'pick')"
-                cursor.execute(query)
+                query = "INSERT INTO user_robots (user_id, robot_id, action) VALUES(%s, %s, %s)"
+                cursor.execute(query, (userId, robotId, 'pick'))
                 conn.commit()
                 num_affected_rows = cursor.rowcount
                 if num_affected_rows > 0:
@@ -190,8 +192,8 @@ def return_pet(userId, robotId):
     try:
         with conn.cursor() as cursor:
             try:
-                query = f"INSERT INTO user_robots (user_id, robot_id, action) VALUES({userId}, {robotId}, 'return')"
-                cursor.execute(query)
+                query = "INSERT INTO user_robots (user_id, robot_id, action) VALUES(%s, %s, %s)"
+                cursor.execute(query, (userId, robotId, 'return'))
                 conn.commit()
                 num_affected_rows = cursor.rowcount
                 if num_affected_rows > 0:
